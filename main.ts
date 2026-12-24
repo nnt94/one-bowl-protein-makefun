@@ -46,18 +46,29 @@
 // ingredient is a fridge/pantry staple, and the hot-cold, creamy-melty
 // contrast is the craving hook.
 
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 const LINE =
   'Microwave a potato 4 min, split it steaming, bury in 100g ham and cheddar, melt 30 sec, crown cold Greek yogurt, spring onion, cracked pepper: loaded-potato bliss, ~36g protein.';
 
+// Playtested before this revision: ENTRY_OUT=/tmp/one-bowl-entry.txt
+// node main.ts printed the line with "(177/180 characters, 1 line)" and
+// wrote 178 bytes (177 code points + newline). Wording unchanged by the
+// revision below; it only hardens the write path.
+
 const out = process.env.ENTRY_OUT ?? '/output/entry.txt';
 const count = [...LINE].length;
 if (count < 1 || count > 180) throw new Error(`line is ${count} chars, gate is 1-180`);
 if (LINE.includes('\n') || LINE.trim() !== LINE) throw new Error('line must be one trimmed line');
+// Reject invisible characters that could desync the counted length from
+// what the judge reads: NBSP, zero-width space/joiners, BOM.
+if (/[\u00a0\u200b\u200c\u200d\ufeff]/.test(LINE)) throw new Error('line contains invisible characters');
 
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, LINE + '\n', 'utf8');
+// Read back and verify byte-exactly what landed on disk.
+const written = readFileSync(out, 'utf8');
+if (written !== LINE + '\n') throw new Error('read-back mismatch after write');
 console.log(LINE);
 console.log(`(${count}/180 characters, 1 line)`);
